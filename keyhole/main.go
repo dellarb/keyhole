@@ -120,7 +120,9 @@ func(g *gateway) api(w http.ResponseWriter,r *http.Request){
  now:=time.Now();ip:=source(r)
  if e:=g.prune(now);e!=nil{problem(w,503,"audit unavailable");return}
  k,valid:=g.auth(r)
- a:=audit{Time:now.Unix(),Key:k.Name,KeyID:k.ID,IP:ip.String(),Action:r.Method,Result:"pending"}
+ method:="unsupported method"
+ if r.Method=="GET"||r.Method=="POST"{method=r.Method}
+ a:=audit{Time:now.Unix(),Key:k.Name,KeyID:k.ID,IP:ip.String(),Action:method,Result:"pending"}
  // Never log arbitrary request paths, headers, bodies, or unknown key data.
  if valid&&len(r.URL.Path)<=256{
   if r.URL.Path=="/api/states"||r.URL.Path=="/api/services"||r.URL.Path=="/api/"{a.Action+=" "+r.URL.Path}
@@ -135,7 +137,7 @@ func(g *gateway) api(w http.ResponseWriter,r *http.Request){
  deny:=func(status int,msg string){finish(status,map[string]string{"message":msg},"denied")}
  failed:=func(){finish(502,map[string]string{"message":"Home Assistant request failed"},"failed")}
  if !valid{deny(401,"invalid API key");return}
- if !eligible(k,ip,now){deny(403,"key unavailable or source not permitted");return}
+ if !ip.IsValid()||!eligible(k,ip,now){deny(403,"key unavailable or source not permitted");return}
  u:=g.usage[k.ID];if u==nil{u=&usage{};g.usage[k.ID]=u}
  if u.window.IsZero()||now.Sub(u.window)>=time.Minute{u.window=now;u.count=0}
  if k.Rate>0&&u.count>=k.Rate{deny(429,"rate limit");return}
@@ -173,6 +175,10 @@ func(g *gateway) api(w http.ResponseWriter,r *http.Request){
   if k.Cooldown>0&&!u.lastWrite.IsZero()&&now.Sub(u.lastWrite)<time.Duration(k.Cooldown)*time.Second{deny(429,"write cooldown");return}
   s,e:=g.state(entity);if e!=nil{failed();return}
   if grouped(s){deny(403,"group or aggregate entity");return}
+  if domainOf(entity)=="media_player"{
+   allowed,e:=g.mediaWriteAllowed();if e!=nil{failed();return}
+   if !allowed[entity]{deny(403,"media group or unverified media entity");return}
+  }
   // Persist the authorized target before the upstream side effect.
   if e=g.db.finishAudit(id,a);e!=nil{problem(w,503,"audit unavailable");return}
   u.lastWrite=time.Now()
@@ -222,9 +228,15 @@ func(g *gateway) admin(w http.ResponseWriter,r *http.Request){
  case r.URL.Path=="/entities"&&r.Method=="GET":
   states,e:=g.states();if e!=nil{problem(w,502,"Home Assistant unavailable");return}
   out:=make([]map[string]any,0)
+  var mediaAllowed map[string]bool
+  for _,s:=range states{
+   if e,ok:=s["entity_id"].(string);ok&&domainOf(e)=="media_player"{
+    mediaAllowed,_=g.mediaWriteAllowed();break
+   }
+  }
   for _,s:=range states{
    if e,ok:=s["entity_id"].(string);ok&&entityRE.MatchString(e){
-    v:=cleanState(s);v["group"]=grouped(s);out=append(out,v)
+    v:=cleanState(s);v["group"]=grouped(s)||(domainOf(e)=="media_player"&&!mediaAllowed[e]);out=append(out,v)
    }
   };writeJSON(w,200,out)
  case r.URL.Path=="/audit"&&r.Method=="GET":

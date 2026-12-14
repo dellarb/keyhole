@@ -1,5 +1,5 @@
 name: Keyhole
-version: "0.1.0"
+version: "0.1.1"
 slug: keyhole
 description: Scoped API keys for Home Assistant
 url: https://github.com/dellarb/keyhole
