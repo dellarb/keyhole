@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyhole</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--panel:#fff;--text:#17212b;--muted:#627181;--line:#dbe1e7;--accent:#147b89;--danger:#b32338}
+@media(prefers-color-scheme:dark){:root{--bg:#11171e;--panel:#1c242d;--text:#e5edf4;--muted:#a5b0bc;--line:#374450;--accent:#63d5da;--danger:#ff8792}}
+*{box-sizing:border-box}body{font:14px system-ui,sans-serif;color:var(--text);background:var(--bg);margin:0}main{max-width:1100px;margin:auto;padding:24px}h1{font-size:25px;margin:0}h2{font-size:19px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px}p{line-height:1.5;margin:8px 0}.muted,small{color:var(--muted)}nav,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{margin:20px 0;border-bottom:1px solid var(--line);padding-bottom:12px}.spacer{flex:1}button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 11px}button{cursor:pointer;font-weight:600}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}@media(prefers-color-scheme:dark){button.primary{color:#111}}button.danger{color:var(--danger)}button.active{color:var(--accent);border-color:var(--accent)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}label.field{display:flex;flex-direction:column;gap:5px;font-weight:600}.field input{width:100%;font-weight:400}input[type=checkbox]{accent-color:var(--accent)}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:12px;color:var(--muted);white-space:nowrap}td{overflow-wrap:anywhere}tr:last-child td{border-bottom:0}.badge{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:3px 8px;white-space:nowrap}.ok{color:var(--accent)}.bad{color:var(--danger)}.hidden,[hidden]{display:none!important}.scroll{max-height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px}.entity{padding:10px;border-bottom:1px solid var(--line)}.entity:last-child{border:0}.entity-name{overflow-wrap:anywhere;min-width:180px;flex:1}.entity .row{gap:8px}.services{margin:8px 0 0 26px;display:flex;gap:8px 14px;flex-wrap:wrap}.services label{font:12px monospace}.notice{padding:10px;border-left:3px solid var(--accent);background:var(--panel);overflow-wrap:anywhere}#secret{width:100%;font:13px monospace}.error{color:var(--danger);min-height:20px}code{overflow-wrap:anywhere}#search,#auditSearch{flex:1;min-width:140px}.actions{display:flex;gap:6px;flex-wrap:wrap}
+</style></head><body><main>
+<header class="row"><div><h1>Keyhole</h1><p class="muted">Scoped API access for Home Assistant</p></div><div class="spacer"></div><span class="badge" id="connection">Connecting…</span></header>
+<nav><button data-tab="keys" class="active">API keys</button><button data-tab="audit">Audit log</button><button data-tab="settings">Settings</button></nav>
+<p id="error" class="error" role="alert"></p>
+<section id="keys">
+<div id="secretPanel" class="panel hidden"><h2>Copy your new API key</h2><p>This is the only time it is displayed. Store it securely.</p><input id="secret" readonly autocomplete="off"><div class="row" style="margin-top:10px"><button id="copy">Copy key</button><button id="hideSecret">Dismiss</button></div></div>
+<div id="listPanel" class="panel"><div class="row"><h2>API keys</h2><div class="spacer"></div><button id="newKey" class="primary">Create key</button></div><div class="table"><table><thead><tr><th>Name</th><th>Entities</th><th>Status</th><th>Expires</th><th>Actions</th></tr></thead><tbody id="keyRows"></tbody></table></div><p class="muted" id="empty">No keys yet. Create one to grant access.</p></div>
+<div id="editor" class="panel hidden">
+<div class="row"><h2 id="editorTitle">Create key</h2><div class="spacer"></div><button id="cancel">Cancel</button><button id="save" class="primary">Save key</button></div>
+<div class="grid"><label class="field">Name<input id="name" maxlength="120" placeholder="e.g. ORCA"></label><label class="field">Expiry (optional)<input id="expires" type="datetime-local"></label><label class="field">Requests/minute (0 = unlimited)<input id="rate" type="number" min="0" max="60000"></label><label class="field">Write cooldown (seconds)<input id="cooldown" type="number" min="0" max="86400"></label></div>
+<label class="field" style="margin-top:12px">Allowed IP addresses / CIDRs (optional)<input id="cidrs" placeholder="192.168.1.30, 10.0.0.0/24"></label><p class="muted">Uses the actual connected IP. Reverse proxies may obscure client addresses. Empty means unrestricted.</p><label><input id="enabled" type="checkbox"> Enabled</label>
+<h3 style="margin-top:20px">Entity permissions <span id="selectedCount" class="badge"></span></h3><p class="muted">Read and write are independent. Write allows all supported actions for that domain; Custom selects individual actions.</p>
+<div class="row"><input id="search" placeholder="Search entities or names"><select id="domain"><option value="">All domains</option></select><label><input id="selectedOnly" type="checkbox"> Selected only</label><button id="refreshEntities">Refresh</button></div>
+<div class="row" style="margin:10px 0"><select id="bulk"><option value="read">Read only</option><option value="both">Read + write</option><option value="write">Write only</option><option value="clear">Remove permissions</option></select><button id="applyBulk">Apply to filtered entities</button></div>
+<div id="entities" class="scroll"></div><p class="muted">Recognized groups cannot be written. Only grant individual physical devices or entities you have reviewed for indirect effects.</p>
+</div></section>
+<section id="audit" hidden><div class="panel"><div class="row"><h2>Audit log</h2><div class="spacer"></div><button id="auditRefresh">Refresh</button></div><div class="row"><input id="auditSearch" placeholder="Filter key, entity, action or IP"><select id="outcome"><option value="">All outcomes</option><option>allowed</option><option>denied</option><option>failed</option><option>pending</option></select></div><div class="table"><table><thead><tr><th>Time</th><th>Key</th><th>Source</th><th>Action</th><th>Entity</th><th>Result</th></tr></thead><tbody id="auditRows"></tbody></table></div><div class="row"><p class="muted" id="auditCount"></p><div class="spacer"></div><button id="older">Load older</button></div></div></section>
+<section id="settings" hidden><div class="panel"><h2>Settings</h2><label class="field">Audit retention (days)<input type="number" id="retention" min="1" max="3650" style="max-width:180px"></label><p class="muted">At most 100,000 recent records are retained. Keys and credentials are never logged.</p><button id="saveSettings" class="primary">Save settings</button></div><div class="panel"><h2>Client API</h2><p>Use the Home Assistant host address with the mapped API port (default <code>8765</code>). The admin dashboard is only reachable through Home Assistant Ingress.</p><p><code>Authorization: Bearer YOUR_KEY</code></p><p>HTTP only. Use a trusted encrypted private network or HTTPS reverse proxy for remote clients. The gateway holds broad HA access; it does not sandbox Home Assistant automations or custom integrations.</p></div></section>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id);
+let csrf='',keys=[],services=[],entities=[],editing=null,perms={},audit=[],before=0;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function btn(text,fn,cls){const b=el('button',text,cls);b.onclick=()=>run(fn);return b}
+function err(e){$('error').textContent=e?String(e.message||e):''}
+async function run(fn){err('');try{await fn()}catch(e){err(e)}}
+async function api(path,data){
+ const options={cache:'no-store',credentials:'same-origin'};
+ if(data!==undefined){options.method='POST';options.headers={'Content-Type':'application/json','X-Keyhole-CSRF':csrf};options.body=JSON.stringify(data)}
+ const r=await fetch('./'+path,options);
+ let v;try{v=await r.json()}catch{throw Error('Unexpected server response')}
+ if(!r.ok)throw Error(v.message||'Request failed');return v
+}
+function date(n){return n?new Date(n*1000).toLocaleString():'Never'}
+function localDate(n){if(!n)return '';const d=new Date(n*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
+async function load(){
+ const v=await api('manage');csrf=v.csrf;keys=v.keys;services=v.services;$('retention').value=v.retention;renderKeys()
+}
+async function loadEntities(){
+ try{entities=await api('entities');$('connection').textContent='HA connected';$('connection').className='badge ok'}
+ catch(e){$('connection').textContent='HA unavailable';$('connection').className='badge bad';throw e}
+ const domains=[...new Set(entities.map(e=>e.entity_id.split('.')[0]))].sort();
+ const old=$('domain').value;$('domain').replaceChildren(new Option('All domains',''));
+ for(const d of domains)$('domain').add(new Option(d,d));$('domain').value=old;
+}
+function renderKeys(){
+ const body=$('keyRows');body.replaceChildren();$('empty').hidden=keys.length>0;
+ for(const k of keys){
+  const tr=el('tr');tr.append(el('td',k.name),el('td',String(Object.keys(k.permissions||{}).length)));
+  const status=el('td');const expired=k.expires&&k.expires<=Date.now()/1000;
+  status.append(el('span',!k.enabled?'Suspended':expired?'Expired':'Active','badge '+(k.enabled&&!expired?'ok':'muted')));tr.append(status,el('td',date(k.expires)));
+  const act=el('td'),group=el('div',undefined,'actions');
+  group.append(btn('Edit',()=>edit(k)),btn(k.enabled?'Suspend':'Activate',async()=>{await api('keys',{...k,enabled:!k.enabled});await load()}),btn('Rotate',async()=>{if(!confirm('Rotate this key? The old secret stops working immediately.'))return;const v=await api('rotate',{id:k.id});showSecret(v.secret);await load()}),btn('Delete',async()=>{if(!confirm('Delete this key permanently?'))return;await api('delete',{id:k.id});await load()},'danger'));
+  act.append(group);tr.append(act);body.append(tr);
+ }
+}
+function showSecret(s){if(!s)return;$('secret').value=s;$('secretPanel').classList.remove('hidden');$('secret').select()}
+$('hideSecret').onclick=()=>{$('secret').value='';$('secretPanel').classList.add('hidden')};
+$('copy').onclick=()=>run(async()=>{const input=$('secret');input.select();if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(input.value)}else if(!document.execCommand('copy')){throw Error('Select and copy the key manually')}});
+async function edit(k){
+ editing=k||null;perms=JSON.parse(JSON.stringify(k?.permissions||{}));
+ $('editorTitle').textContent=k?'Edit key':'Create key';$('name').value=k?.name||'';$('expires').value=localDate(k?.expires);$('rate').value=k?.rate||0;$('cooldown').value=k?.cooldown||0;$('cidrs').value=(k?.cidrs||[]).join(', ');$('enabled').checked=k?k.enabled:true;
+ $('search').value='';$('domain').value='';$('selectedOnly').checked=false;$('editor').classList.remove('hidden');$('listPanel').classList.add('hidden');
+ renderEntities();try{await loadEntities()}finally{renderEntities()}
+}
+function closeEditor(){$('editor').classList.add('hidden');$('listPanel').classList.remove('hidden');editing=null;perms={}}
+function applicable(id){return services.filter(s=>s.split('.')[0]===id.split('.')[0])}
+function selected(id){const p=perms[id];return !!(p&&(p.read||p.write||p.services?.length))}
+function filtered(){
+ const q=$('search').value.toLowerCase(),d=$('domain').value;
+ const map=new Map(entities.map(e=>[e.entity_id,e]));
+ for(const id of Object.keys(perms))if(!map.has(id))map.set(id,{entity_id:id,attributes:{friendly_name:'Unavailable / previously granted'},group:false});
+ return [...map.values()].filter(e=>(!d||e.entity_id.startsWith(d+'.'))&&(!q||(e.entity_id+' '+(e.attributes?.friendly_name||'')).toLowerCase().includes(q))&&(!$('selectedOnly').checked||selected(e.entity_id))).sort((a,b)=>a.entity_id.localeCompare(b.entity_id))
+}
+function updateCount(){$('selectedCount').textContent=String(Object.keys(perms).filter(selected).length)+' selected'}
+function renderEntities(){
+ updateCount();const box=$('entities');box.replaceChildren();
+ for(const e of filtered()){
+  const id=e.entity_id,p=perms[id]||{read:false,write:false,services:[]},svcs=applicable(id);
+  const item=el('div',undefined,'entity'),row=el('div',undefined,'row'),name=el('div',undefined,'entity-name');
+  name.append(el('strong',e.attributes?.friendly_name||id),el('div',id,'muted'));if(e.group)name.append(el('small','Group — read only'));
+  const read=el('input');read.type='checkbox';read.checked=p.read;
+  const rl=el('label');rl.append(read,document.createTextNode(' Read'));
+  const mode=el('select');mode.add(new Option('No write','none'));mode.add(new Option('Write','write'));mode.add(new Option('Custom','custom'));
+  mode.value=p.write?'write':p.services?.length||p.custom?'custom':'none';mode.disabled=e.group||!svcs.length;
+  read.onchange=()=>{p.read=read.checked;perms[id]=p;updateCount()};
+  mode.onchange=()=>{p.write=mode.value==='write';p.custom=mode.value==='custom';p.services=[];perms[id]=p;renderEntities()};
+  row.append(name,rl,mode);item.append(row);
+  if(mode.value==='custom'&&!mode.disabled){const list=el('div',undefined,'services');
+   for(const s of svcs){const c=el('input');c.type='checkbox';c.checked=(p.services||[]).includes(s);const l=el('label');l.append(c,document.createTextNode(' '+s.split('.')[1]));c.onchange=()=>{const set=new Set(p.services||[]);if(c.checked)set.add(s);else set.delete(s);p.services=[...set];perms[id]=p;updateCount()};list.append(l)}
+   item.append(list)
+  }
+  box.append(item);
+ }
+ if(!box.children.length)box.append(el('p','No matching entities.','muted'));
+}
+$('newKey').onclick=()=>run(()=>edit(null));$('cancel').onclick=closeEditor;
+$('search').oninput=renderEntities;$('domain').onchange=renderEntities;$('selectedOnly').onchange=renderEntities;
+$('refreshEntities').onclick=()=>run(async()=>{await loadEntities();renderEntities()});
+$('applyBulk').onclick=()=>{const mode=$('bulk').value,items=filtered();if(!items.length)return;if(!confirm('Apply to '+items.length+' filtered entities?'))return;
+ for(const e of items){const id=e.entity_id;if(mode==='clear'){delete perms[id];continue}
+ const read=mode==='read'||mode==='both',write=(mode==='write'||mode==='both')&&!e.group&&applicable(id).length>0;perms[id]={read,write,services:[]}}
+ renderEntities()
+};
+$('save').onclick=()=>run(async()=>{
+ const b=$('save');b.disabled=true;
+ try{
+ const name=$('name').value.trim();if(!name)throw Error('Name is required');
+ const expires=$('expires').value?Math.floor(new Date($('expires').value).getTime()/1000):0;
+ const permissions={};for(const [id,p] of Object.entries(perms))if(selected(id))permissions[id]={read:!!p.read,write:!!p.write,services:p.services||[]};
+ const v=await api('keys',{id:editing?.id||'',name,enabled:$('enabled').checked,expires,cidrs:$('cidrs').value.split(/[,\s]+/).filter(Boolean),rate:Number($('rate').value),cooldown:Number($('cooldown').value),permissions});
+ closeEditor();showSecret(v.secret);await load()
+ }finally{b.disabled=false}
+});
+function renderAudit(){
+ const q=$('auditSearch').value.toLowerCase(),out=$('outcome').value;const body=$('auditRows');body.replaceChildren();
+ const rows=audit.filter(a=>(!out||a.result===out)&&(!q||[a.key,a.key_id,a.ip,a.action,a.entity].join(' ').toLowerCase().includes(q)));
+ for(const a of rows){const tr=el('tr');tr.append(el('td',date(a.time)),el('td',a.key||'Unknown'),el('td',a.ip),el('td',a.action),el('td',a.entity||'—'),el('td',a.result,a.result==='allowed'?'ok':a.result==='pending'?'muted':'bad'));body.append(tr)}
+ $('auditCount').textContent=rows.length+' matching / '+audit.length+' loaded';
+}
+async function loadAudit(reset=true){if(reset){audit=[];before=0}const v=await api('audit'+(before?'?before='+before:''));audit.push(...v);if(v.length)before=v[v.length-1].id;$('older').disabled=v.length<500;renderAudit()}
+$('auditRefresh').onclick=()=>run(()=>loadAudit());$('older').onclick=()=>run(()=>loadAudit(false));$('auditSearch').oninput=renderAudit;$('outcome').onchange=renderAudit;
+$('saveSettings').onclick=()=>run(async()=>{await api('settings',{retention:Number($('retention').value)});await load()});
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>run(async()=>{
+ for(const t of document.querySelectorAll('[data-tab]')){t.classList.toggle('active',t===b);$(t.dataset.tab).hidden=t!==b}
+ if(b.dataset.tab==='audit')await loadAudit()
+});
+run(async()=>{await load();await loadEntities()});
+</script></body></html>

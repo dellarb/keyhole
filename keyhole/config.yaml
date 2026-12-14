@@ -1,0 +1,23 @@
+name: Keyhole
+version: "0.1.0"
+slug: keyhole
+description: Scoped API keys for Home Assistant
+url: https://github.com/dellarb/keyhole
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_icon: mdi:key-chain
+homeassistant_api: true
+hassio_api: false
+ports:
+  8765/tcp: 8765
+ports_description:
+  8765/tcp: Scoped REST API (not administration)
+options: {}
+schema: {}
